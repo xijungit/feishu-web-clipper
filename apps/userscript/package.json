@@ -1,0 +1,21 @@
+{
+  "name": "@clipper/userscript",
+  "version": "0.2.2",
+  "private": true,
+  "type": "module",
+  "description": "Feishu Web Clipper 手机端 Tampermonkey 油猴脚本版（专为 Android Edge 正式版零服务器直连飞书打造）",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@clipper/shared": "workspace:*",
+    "@mozilla/readability": "^0.6.0",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "happy-dom": "^17.4.4",
+    "typescript": "^5.7.3"
+  }
+}

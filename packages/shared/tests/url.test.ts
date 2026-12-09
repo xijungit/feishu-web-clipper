@@ -1,0 +1,60 @@
+// URL 规范化、链接抽取与来源平台识别单元测试
+import { describe, expect, it } from 'vitest';
+import { detectPlatform, extractFirstUrl, normalizeUrl, parseXStatusUrl } from '../src/index.js';
+
+describe('normalizeUrl', () => {
+  it('能将 twitter.com 与 X 分享参数统一清洗为规范链接', () => {
+    const shareUrl = 'https://x.com/0xmomonifty/status/2127638310596325747?s=46&t=xyz123';
+    const legacyUrl = 'http://mobile.twitter.com/0xmomonifty/status/2127638310596325747/?utm_source=wechat#top';
+    const expected = 'https://x.com/0xmomonifty/status/2127638310596325747';
+
+    expect(normalizeUrl(shareUrl)).toBe(expected);
+    expect(normalizeUrl(legacyUrl)).toBe(expected);
+  });
+
+  it('保留非追踪查询参数并按字母序稳定排序', () => {
+    const a = normalizeUrl('https://example.com/article?b=2&utm_medium=social&a=1&fbclid=999');
+    const b = normalizeUrl('https://example.com/article/?a=1&b=2&spm=1001');
+    expect(a).toBe('https://example.com/article?a=1&b=2');
+    expect(b).toBe('https://example.com/article?a=1&b=2');
+  });
+});
+
+describe('extractFirstUrl', () => {
+  it('能从小红书/微信/X 混合分享文案中准确抽离链接并去除末尾中文标点', () => {
+    const shareText = '快来看看这篇干货！https://x.com/0xmomonifty/status/2127638310596325747?s=46）太强了';
+    expect(extractFirstUrl(shareText)).toBe('https://x.com/0xmomonifty/status/2127638310596325747?s=46');
+  });
+
+  it('无链接时返回 null', () => {
+    expect(extractFirstUrl('一段不含网址的纯文本摘录')).toBeNull();
+  });
+});
+
+describe('parseXStatusUrl', () => {
+  it('正确解析普通 X 推文与 i/web/status 链接', () => {
+    expect(parseXStatusUrl('https://x.com/0xmomonifty/status/2127638310596325747?s=20')).toEqual({
+      username: '0xmomonifty',
+      statusId: '2127638310596325747',
+    });
+
+    expect(parseXStatusUrl('https://twitter.com/i/web/status/1234567890')).toEqual({
+      username: 'i',
+      statusId: '1234567890',
+    });
+
+    expect(parseXStatusUrl('https://github.com/openai/openai-node')).toBeNull();
+  });
+});
+
+describe('detectPlatform', () => {
+  it('能准确识别各主流平台', () => {
+    expect(detectPlatform('https://x.com/0xmomonifty/status/2127638310596325747')).toBe('X');
+    expect(detectPlatform('https://twitter.com/user/status/1')).toBe('X');
+    expect(detectPlatform('https://mp.weixin.qq.com/s/abcdef')).toBe('公众号');
+    expect(detectPlatform('https://github.com/wxt-dev/wxt')).toBe('GitHub');
+    expect(detectPlatform('https://www.xiaohongshu.com/explore/12345')).toBe('小红书');
+    expect(detectPlatform('https://ruanyifeng.com/blog/')).toBe('网页');
+    expect(detectPlatform('not-a-valid-url')).toBe('其他');
+  });
+});

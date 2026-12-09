@@ -1,0 +1,21 @@
+# 依赖与构建产物
+node_modules/
+dist/
+.output/
+.wxt/
+*.tsbuildinfo
+
+# 本地敏感环境变量与凭证配置（严禁提交）
+.env
+.env.*
+!.env.example
+*.secret.json
+clipper-settings*.json
+
+# 编辑器与系统文件
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.log

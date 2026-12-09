@@ -1,0 +1,31 @@
+{
+  "name": "extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Feishu Web Clipper 零服务器直连浏览器插件（支持桌面 Chrome/Edge 与手机 Firefox/Kiwi/Mises）",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox --mv3",
+    "build": "wxt build",
+    "build:firefox": "wxt build -b firefox --mv3",
+    "zip": "wxt zip",
+    "zip:firefox": "wxt zip -b firefox --mv3",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "@clipper/shared": "workspace:*",
+    "@mozilla/readability": "^0.6.0",
+    "preact": "^10.26.4",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.1",
+    "@tailwindcss/vite": "^4.0.15",
+    "happy-dom": "^17.4.4",
+    "tailwindcss": "^4.0.15",
+    "typescript": "^5.7.3",
+    "wxt": "^0.20.6"
+  }
+}

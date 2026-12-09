@@ -1,0 +1,28 @@
+{
+  "name": "feishu-web-clipper",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "零服务器跨端网页内容抓取与飞书多维表格收藏系统",
+  "scripts": {
+    "build": "pnpm -r --if-present build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "feishu:init": "tsx scripts/init-feishu-table.ts",
+    "feishu:smoke": "tsx scripts/smoke-test.ts",
+    "userscript:build": "pnpm --filter @clipper/userscript build",
+    "userscript:serve": "tsx scripts/serve-userscript.ts"
+  },
+  "devDependencies": {
+    "@clipper/shared": "workspace:*",
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  },
+  "engines": {
+    "node": ">=20.11.0",
+    "pnpm": ">=9.0.0"
+  }
+}
