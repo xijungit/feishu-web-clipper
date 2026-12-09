@@ -29,10 +29,18 @@ export const FEISHU_FIELD_NAMES = {
 } as const;
 
 /** 默认预置来源平台选项 */
-export const DEFAULT_PLATFORM_OPTIONS = ['X', '网页', '公众号', 'GitHub', '小红书', '其他'] as const;
+export const DEFAULT_PLATFORM_OPTIONS = [
+  'X',
+  '网页',
+  '公众号',
+  'GitHub',
+  '小红书',
+  '抖音',
+  '其他',
+] as const;
 
-/** 默认预置收藏类型选项（用于区分整篇去重与划词追加） */
-export const DEFAULT_CLIP_TYPE_OPTIONS = ['推文', '长文', '划词剪藏'] as const;
+/** 默认预置收藏类型选项（用于区分整篇去重、划词追加与视频地址源） */
+export const DEFAULT_CLIP_TYPE_OPTIONS = ['推文', '长文', '划词剪藏', '视频'] as const;
 
 /** 默认预置自定义业务内容分类选项 */
 export const DEFAULT_CATEGORY_OPTIONS = [

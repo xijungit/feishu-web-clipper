@@ -294,6 +294,7 @@ export function OptionsApp() {
       }
 
       const createdList = resp.data.created;
+      const updatedOpts = resp.data.updatedOptions ?? [];
       // 补列完成后立刻刷新健康体检与分类元数据
       const [healthResp, metaResp] = await Promise.all([
         sendRuntimeMessage({
@@ -311,12 +312,21 @@ export function OptionsApp() {
       if (healthResp.ok) setHealth(healthResp.data);
       if (metaResp.ok) setCategories(metaResp.data.categories);
 
+      const feedbackParts: string[] = [];
+      if (createdList.length > 0) {
+        feedbackParts.push(`已补建字段：${createdList.join('、')}`);
+      }
+      if (updatedOpts.length > 0) {
+        const optText = updatedOpts.map((u) => `${u.fieldName}(+${u.added.join('、')})`).join('，');
+        feedbackParts.push(`已无损追加单选选项：${optText}`);
+      }
+
       setStatusMessage({
         kind: 'success',
         text:
-          createdList.length > 0
-            ? `已自动向飞书表格补建字段：${createdList.join('、')}（不影响已有历史数据）！`
-            : '所有 15 个标准字段均已齐全，无需补建。',
+          feedbackParts.length > 0
+            ? `${feedbackParts.join('；')}（不影响已有历史数据）！`
+            : '所有 15 个标准字段及「抖音 / 视频」选项均已齐全，无需补建。',
       });
     } finally {
       setSyncingFields(false);

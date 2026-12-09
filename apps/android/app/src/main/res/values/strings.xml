@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">飞书剪藏</string>
+    <string name="share_label">收藏到飞书</string>
+    <string name="tile_label">飞书剪藏</string>
+</resources>

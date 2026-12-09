@@ -1,11 +1,18 @@
 // 手机端油猴脚本全 Shadow DOM UI：边缘吸附半透明可拖动浮球、底部抽屉预览卡片、内置设置页与高亮 Toast
-import { DEFAULT_CATEGORY_OPTIONS, type ClipInput, type ExtensionSettings } from '@clipper/shared';
+import {
+  DEFAULT_CATEGORY_OPTIONS,
+  DEFAULT_CLIP_TYPE_OPTIONS,
+  type ClipInput,
+  type ClipType,
+  type ExtensionSettings,
+} from '@clipper/shared';
 import {
   extractCurrentPage,
   formatErrorMessage,
   getMetadataOptions,
   parseFeishuBitableUrl,
   refineWithAi,
+  resolveShareTextViaGm,
   saveClipToFeishu,
   syncFeishuFields,
   testFeishuConnection,
@@ -567,11 +574,15 @@ export class UserscriptApp {
   private isLoading = false;
   private isSaving = false;
   private isAiRunning = false;
+  private showPasteShare = false;
+  private pasteShareInput = '';
+  private isResolvingShare = false;
 
   private draft: ClipInput | null = null;
   private categories: string[] = [...DEFAULT_CATEGORY_OPTIONS];
   private tags: string[] = [];
   private selectedCategory = '';
+  private selectedClipType: ClipType = '长文';
   private selectedTags: string[] = [];
   private noteText = '';
   private titleText = '';
@@ -871,10 +882,11 @@ export class UserscriptApp {
     this.render();
   }
 
-  public async openClipDrawer(): Promise<void> {
+  public async openClipDrawer(options: { pasteMode?: boolean } = {}): Promise<void> {
     this.view = 'clip';
     this.isOpen = true;
-    this.isLoading = true;
+    this.showPasteShare = Boolean(options.pasteMode);
+    this.isLoading = !this.showPasteShare;
     this.savedResult = null;
     this.errorMessage = '';
     this.showAddCategoryInput = false;
@@ -891,16 +903,59 @@ export class UserscriptApp {
     this.selectedCategory = remembered || settings?.preferences.defaultCategory || '';
     this.selectedTags = settings?.preferences.defaultTags ? [...settings.preferences.defaultTags] : [];
 
+    if (this.showPasteShare) {
+      try {
+        const meta = await getMetadataOptions(false);
+        this.categories = meta.categories;
+        this.tags = meta.tags;
+      } catch {
+        // 保留本地预置分类
+      }
+      this.render();
+      return;
+    }
+
     try {
       const [clip, meta] = await Promise.all([extractCurrentPage(true), getMetadataOptions(false)]);
       this.draft = clip;
       this.titleText = clip.title;
+      this.selectedClipType = clip.clipType ?? '长文';
       this.categories = meta.categories;
       this.tags = meta.tags;
     } catch (err) {
       this.errorMessage = formatErrorMessage(err);
     } finally {
       this.isLoading = false;
+      this.render();
+    }
+  }
+
+  public async openPasteShareDrawer(): Promise<void> {
+    this.pasteShareInput = '';
+    await this.openClipDrawer({ pasteMode: true });
+  }
+
+  private async handleResolvePasteShare(): Promise<void> {
+    const raw = this.pasteShareInput.trim();
+    if (!raw || this.isResolvingShare) return;
+    this.isResolvingShare = true;
+    this.errorMessage = '';
+    this.savedResult = null;
+    this.render();
+
+    try {
+      const clip = await resolveShareTextViaGm(raw);
+      this.draft = clip;
+      this.titleText = clip.title;
+      this.selectedClipType = clip.clipType ?? '长文';
+      this.showToast({
+        kind: 'info',
+        text: `已识别为【${clip.platform || '网页'} · ${this.selectedClipType}】`,
+      });
+    } catch (err) {
+      this.errorMessage = formatErrorMessage(err);
+    } finally {
+      this.isResolvingShare = false;
       this.render();
     }
   }
@@ -923,6 +978,7 @@ export class UserscriptApp {
       const payload: ClipInput = {
         ...this.draft,
         title: this.titleText.trim() || this.draft.title,
+        clipType: this.selectedClipType,
         category: targetCategory || undefined,
         tags: this.selectedTags.length > 0 ? this.selectedTags : undefined,
         note: this.noteText.trim() || undefined,
@@ -1007,12 +1063,21 @@ export class UserscriptApp {
     if (this.draft) {
       const badge = document.createElement('span');
       badge.className = 'fc-badge';
-      badge.textContent = `${this.draft.platform} · ${this.draft.clipType}`;
+      badge.textContent = `${this.draft.platform || '网页'} · ${this.selectedClipType}`;
       left.appendChild(badge);
     }
 
     const actions = document.createElement('div');
     actions.className = 'fc-header-actions';
+
+    const pasteToggleBtn = document.createElement('button');
+    pasteToggleBtn.type = 'button';
+    pasteToggleBtn.className = 'fc-icon-btn';
+    pasteToggleBtn.textContent = this.showPasteShare ? '收起口令' : '📋 贴口令';
+    pasteToggleBtn.addEventListener('click', () => {
+      this.showPasteShare = !this.showPasteShare;
+      this.render();
+    });
 
     const settingsBtn = document.createElement('button');
     settingsBtn.type = 'button';
@@ -1036,7 +1101,7 @@ export class UserscriptApp {
     closeBtn.textContent = '✕';
     closeBtn.addEventListener('click', () => this.closeDrawer());
 
-    actions.append(settingsBtn, hideHostBtn, closeBtn);
+    actions.append(pasteToggleBtn, settingsBtn, hideHostBtn, closeBtn);
     header.append(left, actions);
     this.sheetEl.appendChild(header);
 
@@ -1083,6 +1148,47 @@ export class UserscriptApp {
       body.appendChild(errBanner);
     }
 
+    if (this.showPasteShare) {
+      const pasteCard = document.createElement('div');
+      pasteCard.className = 'fc-card';
+      const pTitle = document.createElement('div');
+      pTitle.className = 'fc-card-title';
+      pTitle.textContent = '📋 粘贴抖音 / 小红书分享口令或视频链接';
+      const pArea = document.createElement('textarea');
+      pArea.className = 'fc-textarea';
+      pArea.placeholder = '粘贴完整分享文案或短链（如 v.douyin.com / xhslink.com），自动还原规范视频地址源';
+      pArea.value = this.pasteShareInput;
+      pArea.addEventListener('input', () => {
+        this.pasteShareInput = pArea.value;
+      });
+      const pBtns = document.createElement('div');
+      pBtns.className = 'fc-btn-group';
+      const pClipboardBtn = document.createElement('button');
+      pClipboardBtn.type = 'button';
+      pClipboardBtn.className = 'fc-mini-btn';
+      pClipboardBtn.textContent = '读取剪贴板';
+      pClipboardBtn.addEventListener('click', async () => {
+        try {
+          const text = await navigator.clipboard?.readText();
+          if (text?.trim()) {
+            this.pasteShareInput = text;
+            pArea.value = text;
+          }
+        } catch {
+          pArea.focus();
+        }
+      });
+      const pParseBtn = document.createElement('button');
+      pParseBtn.type = 'button';
+      pParseBtn.className = 'fc-mini-btn primary';
+      pParseBtn.disabled = this.isResolvingShare;
+      pParseBtn.textContent = this.isResolvingShare ? '正在还原短链…' : '解析并填入卡片';
+      pParseBtn.addEventListener('click', () => void this.handleResolvePasteShare());
+      pBtns.append(pClipboardBtn, pParseBtn);
+      pasteCard.append(pTitle, pArea, pBtns);
+      body.appendChild(pasteCard);
+    }
+
     if (this.isLoading) {
       const loading = document.createElement('div');
       loading.className = 'fc-hint';
@@ -1093,6 +1199,27 @@ export class UserscriptApp {
       this.sheetEl.appendChild(body);
       return;
     }
+
+    if (!this.draft) {
+      this.sheetEl.appendChild(body);
+      return;
+    }
+
+    // 收藏类型切换胶囊（支持一键切换为「视频」源）
+    const typeRow = document.createElement('div');
+    typeRow.className = 'fc-chips';
+    for (const t of DEFAULT_CLIP_TYPE_OPTIONS) {
+      const tBtn = document.createElement('button');
+      tBtn.type = 'button';
+      tBtn.className = `fc-chip tag-chip${this.selectedClipType === t ? ' is-active' : ''}`;
+      tBtn.textContent = t;
+      tBtn.addEventListener('click', () => {
+        this.selectedClipType = t;
+        this.render();
+      });
+      typeRow.appendChild(tBtn);
+    }
+    body.appendChild(typeRow);
 
     // 1. 核心标题
     const titleWrap = document.createElement('div');
@@ -1696,12 +1823,22 @@ export class UserscriptApp {
       syncBtn.textContent = '补齐中…';
       try {
         const report = await syncFeishuFields(getFeishuForm());
+        const msgParts: string[] = [];
+        if (report.created.length > 0) {
+          msgParts.push(`已自动补建字段：${report.created.join('、')}`);
+        }
+        if (report.updatedOptions?.length > 0) {
+          const opts = report.updatedOptions
+            .map((u) => `${u.fieldName}(+${u.added.join('、')})`)
+            .join('，');
+          msgParts.push(`无损补齐单选选项：${opts}`);
+        }
         this.settingsFeedback = {
           kind: 'success',
           text:
-            report.created.length > 0
-              ? `✅ 已自动在飞书补建字段：${report.created.join('、')}`
-              : '✅ 表格已包含全部 15 个标准字段，无需补建。',
+            msgParts.length > 0
+              ? `✅ ${msgParts.join('；')}`
+              : '✅ 表格已包含全部 15 个标准字段及「抖音 / 视频」选项，无需补建。',
         };
       } catch (err) {
         this.settingsFeedback = { kind: 'error', text: formatErrorMessage(err) };

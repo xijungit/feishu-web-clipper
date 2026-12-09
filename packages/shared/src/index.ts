@@ -6,3 +6,4 @@ export * from './title.js';
 export * from './platform.js';
 export * from './feishu-client.js';
 export * from './x-resolver.js';
+export * from './share-text.js';

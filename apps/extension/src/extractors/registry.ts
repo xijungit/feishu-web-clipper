@@ -1,5 +1,12 @@
 // 可扩展 ExtractorRegistry 抓取调度中心
-import { detectPlatform, extractConciseTitle, normalizeUrl, type ClipInput } from '@clipper/shared';
+import {
+  detectPlatform,
+  extractConciseTitle,
+  inferDefaultClipType,
+  normalizeUrl,
+  type ClipInput,
+} from '@clipper/shared';
+import { douyinExtractor } from './douyin-extractor.js';
 import { readabilityExtractor } from './readability.js';
 import { extractSelectionClip } from './selection.js';
 import type { ContentExtractor, ExtractContext } from './types.js';
@@ -45,8 +52,8 @@ function buildMetaFallback(ctx: ExtractContext): ClipInput {
     title: title || url,
     url,
     canonicalUrl,
-    platform: detectPlatform(url),
-    clipType: detectPlatform(url) === 'X' ? '推文' : '长文',
+    platform,
+    clipType: inferDefaultClipType(url, platform),
     content: description,
     author: author?.slice(0, 150),
     mediaUrls:
@@ -118,4 +125,5 @@ export class ExtractorRegistry {
 /** 默认全局提取器注册表（未来新增公众号/小红书/GitHub 专项提取器直接在此注册即可） */
 export const defaultExtractorRegistry = new ExtractorRegistry()
   .register(xExtractor)
+  .register(douyinExtractor)
   .register(readabilityExtractor);

@@ -19,3 +19,13 @@ Thumbs.db
 !.vscode/settings.json
 !.vscode/extensions.json
 *.log
+
+# Android 构建与本地环境文件
+apps/android/.gradle/
+apps/android/build/
+apps/android/app/build/
+apps/android/local.properties
+apps/android/*.iml
+apps/android/app/*.iml
+*.jks
+*.keystore

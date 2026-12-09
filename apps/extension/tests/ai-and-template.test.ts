@@ -1,4 +1,4 @@
-// AI 增强钩子与 Android HTTP Shortcuts 模板完整性校验测试
+// AI 增强钩子与原生 Android 工程结构完整性校验测试
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -74,28 +74,27 @@ describe('enrichContentWithAi 可选 AI 钩子', () => {
   });
 });
 
-describe('Android HTTP Shortcuts 模板文件校验', () => {
-  it('JSON 合法、包含必要变量与脚本且绝不含真实凭证', () => {
-    const templatePath = path.resolve(process.cwd(), 'mobile-shortcuts/android-http-shortcuts.json');
-    const raw = fs.readFileSync(templatePath, 'utf8');
-    const parsed = JSON.parse(raw) as {
-      categories: Array<{ shortcuts: Array<{ name: string; codeOnPrepare: string }> }>;
-      variables: Array<{ key: string; value: string; flags: number }>;
-    };
+describe('自研原生 Android 客户端工程校验', () => {
+  it('Manifest 包含分享与磁贴入口、Schema 对齐且绝不含真实凭证', () => {
+    const manifestPath = path.resolve(
+      process.cwd(),
+      'apps/android/app/src/main/AndroidManifest.xml'
+    );
+    const modelsPath = path.resolve(
+      process.cwd(),
+      'apps/android/app/src/main/java/com/feishuclipper/app/core/Models.kt'
+    );
 
-    const varMap = new Map(parsed.variables.map((v) => [v.key, v]));
-    expect(varMap.get('feishu_app_id')?.value).toBe('');
-    expect(varMap.get('feishu_app_secret')?.value).toBe('');
-    expect(varMap.get('feishu_app_token')?.value).toBe('');
-    expect(varMap.get('feishu_table_id')?.value).toBe('');
-    expect(varMap.get('feishu_default_category')?.value).toBe('');
-    expect(varMap.get('shared_text')?.flags).toBe(1);
+    const manifestRaw = fs.readFileSync(manifestPath, 'utf8');
+    const modelsRaw = fs.readFileSync(modelsPath, 'utf8');
 
-    const shortcut = parsed.categories[0]?.shortcuts[0];
-    expect(shortcut?.name).toBe('收藏到飞书');
-    expect(shortcut?.codeOnPrepare).toContain('api.fxtwitter.com');
-    expect(shortcut?.codeOnPrepare).toContain('open.feishu.cn/open-apis/bitable/v1/apps');
-    // 严格确保未硬编码任何 cli_ 开头的真实 App ID
-    expect(raw).not.toMatch(/cli_[a-z0-9]{10,}/i);
+    expect(manifestRaw).toContain('android.intent.action.SEND');
+    expect(manifestRaw).toContain('.service.ClipTileService');
+    expect(manifestRaw).toContain('QuickClipActivity');
+
+    expect(modelsRaw).toContain('"抖音"');
+    expect(modelsRaw).toContain('"视频"');
+    // 严格确保源码中未硬编码任何 cli_ 开头的真实 App ID
+    expect(manifestRaw + modelsRaw).not.toMatch(/cli_[a-z0-9]{10,}/i);
   });
 });

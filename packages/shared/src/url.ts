@@ -1,4 +1,4 @@
-// URL 规范化、链接提取与 X.com 状态 ID 解析工具
+// URL 规范化、链接提取与主流平台 ID 解析工具
 
 /** 需要剥离的常见追踪与分享参数 */
 const TRACKING_PARAMS = new Set([
@@ -22,6 +22,43 @@ const TRACKING_PARAMS = new Set([
   'vd_source',
   'xsec_token',
   'xsec_source',
+  // 抖音与小红书常见分享追踪参数
+  'app_platform',
+  'app_version',
+  'share_from_user_hidden',
+  'xhsshare',
+  'author_share',
+  'apptime',
+  'share_id',
+  'share_link_id',
+  'mid',
+  'u_code',
+  'did',
+  'iid',
+  'with_sec_did',
+  'timestamp',
+  'sec_uid',
+  'enter_from',
+  'previous_page',
+  'extra_params',
+  'from_ssr',
+  'tt_from',
+  'ug_source',
+  'u_id',
+  'c_id',
+  'mstoken',
+]);
+
+/** 短链主机名集合（需要通过 HTTP 重定向还原为长链以实现精准去重） */
+const SHORT_URL_HOSTS = new Set([
+  'v.douyin.com',
+  'xhslink.com',
+  'b23.tv',
+  't.co',
+  'youtu.be',
+  'v.kuaishou.com',
+  'dwz.cn',
+  'url.cn',
 ]);
 
 /** X / Twitter 推文链接正则（支持 x.com、twitter.com、mobile 变体与 i/web/status） */
@@ -38,11 +75,102 @@ export interface ParsedXStatus {
   statusId: string;
 }
 
+export interface ParsedDouyinItem {
+  /** 作品类型：video=视频, note=图文笔记 */
+  kind: 'video' | 'note';
+  /** 抖音作品数字 ID */
+  itemId: string;
+}
+
+export interface ParsedXiaohongshuNote {
+  /** 小红书笔记 ID */
+  noteId: string;
+}
+
+/**
+ * 解析抖音视频或图文作品链接中的 itemId（支持 /video/{id}、/share/video/{id}、/note/{id} 与 ?modal_id={id}）
+ */
+export function parseDouyinUrl(rawUrl: string): ParsedDouyinItem | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+    const isDouyin =
+      host === 'douyin.com' ||
+      host.endsWith('.douyin.com') ||
+      host === 'iesdouyin.com' ||
+      host.endsWith('.iesdouyin.com');
+    if (!isDouyin) return null;
+
+    const pathMatch = parsed.pathname.match(/\/(?:share\/)?(video|note)\/(\d+)/i);
+    if (pathMatch) {
+      return {
+        kind: pathMatch[1].toLowerCase() as 'video' | 'note',
+        itemId: pathMatch[2],
+      };
+    }
+
+    const modalId = parsed.searchParams.get('modal_id');
+    if (modalId && /^\d+$/.test(modalId.trim())) {
+      return {
+        kind: 'video',
+        itemId: modalId.trim(),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 解析小红书笔记链接中的 noteId（支持 /explore/{id}、/discovery/item/{id}、/user/profile/{uid}/{id}）
+ */
+export function parseXiaohongshuUrl(rawUrl: string): ParsedXiaohongshuNote | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    const host = parsed.hostname.toLowerCase();
+    if (host !== 'xiaohongshu.com' && !host.endsWith('.xiaohongshu.com')) {
+      return null;
+    }
+
+    const match = parsed.pathname.match(
+      /\/(?:explore|discovery\/item|user\/profile\/[A-Za-z0-9]+)\/([A-Za-z0-9]{16,32})/i
+    );
+    if (!match) return null;
+    return { noteId: match[1] };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 判断链接是否属于常见短链域名
+ */
+export function isShortShareUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl.trim()).hostname.toLowerCase();
+    return SHORT_URL_HOSTS.has(host);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 将原始 URL 清洗为用于飞书精准查重的「规范链接」
  */
 export function normalizeUrl(rawUrl: string): string {
-  const url = new URL(rawUrl.trim());
+  const trimmed = rawUrl.trim();
+  const douyin = parseDouyinUrl(trimmed);
+  if (douyin) {
+    return `https://www.douyin.com/${douyin.kind}/${douyin.itemId}`;
+  }
+
+  const xhs = parseXiaohongshuUrl(trimmed);
+  if (xhs) {
+    return `https://www.xiaohongshu.com/explore/${xhs.noteId}`;
+  }
+
+  const url = new URL(trimmed);
 
   // 1. 统一 http 为 https
   if (url.protocol === 'http:') {

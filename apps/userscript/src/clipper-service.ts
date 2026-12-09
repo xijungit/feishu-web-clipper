@@ -6,6 +6,7 @@ import {
   FeishuBitableClient,
   FeishuConfigSchema,
   parseXStatusUrl,
+  resolveShareInput,
   resolveXPost,
   type ClipInput,
   type EnsureFieldsReport,
@@ -83,6 +84,14 @@ export async function extractCurrentPage(preferSelection = true): Promise<ClipIn
     return enrichXPostIfNeeded(clip);
   }
   return clip;
+}
+
+/**
+ * 通过 GM_xmlhttpRequest 免跨域解析并还原抖音/小红书分享口令或短链
+ */
+export async function resolveShareTextViaGm(rawText: string): Promise<ClipInput> {
+  const resolved = await resolveShareInput(rawText, { fetchImpl: gmFetch });
+  return resolved.clip;
 }
 
 /**

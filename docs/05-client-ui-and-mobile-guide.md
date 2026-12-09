@@ -1,8 +1,8 @@
 # 05 - 浏览器插件交互与双端手机直连指南
 
 本文档详细规范**零服务器直连架构**下的全部三个客户端入口：
-1. **浏览器插件（MV3）**：桌面 Chrome/Edge + 手机支持扩展的浏览器（Firefox Android / Kiwi / Mises / Edge Canary）。
-2. **Android 原生 App 分享通道**：开源免费 **HTTP Shortcuts** 一键导入模板（覆盖 X App / 微信 / 小红书系统分享）。
+1. **浏览器插件（MV3）与油猴脚本**：桌面 Chrome/Edge + 手机浏览器（支持网页提取与「粘贴口令」收抖音/小红书视频源）。
+2. **Android 自研原生 App（`apps/android`）**：纯 Kotlin + Jetpack Compose 原生客户端，支持 **系统分享 + 下拉通知栏磁贴 + 打开即读剪贴板**，兼容桌面插件 JSON 一键同步。
 3. **iOS 原生 App 分享通道**：系统自带 **快捷指令（Shortcuts）** 直连编排（覆盖 X App / Safari / 微信系统分享）。
 
 ---
@@ -65,166 +65,26 @@
 
 ---
 
-## 2. 手机原生 App 分享通道 A：Android HTTP Shortcuts（零服务器直连）
+## 2. 手机原生 App 通道 A：自研 Android「飞书剪藏」客户端 (`apps/android`)
 
-由于取消了中间服务器，Android 普通网页 PWA 会被飞书 API 的 CORS 拦截。因此我们采用 Android 生态口碑极佳、**完全免费开源、无广告、支持原生系统分享目标且不受 CORS 限制**的 **HTTP Shortcuts**（可在 Google Play、F-Droid 或 GitHub Release 安装）。
+为彻底解决小红书、抖音等国内原生 App 屏蔽 Android 系统原生分享菜单的痛点，并支持视频地址源后期解析二创，项目内置了纯原生 Kotlin + Jetpack Compose 构建的 **「飞书剪藏」Android App**（零后端直连 `open.feishu.cn`）。
 
-最棒的是：HTTP Shortcuts 内置完整的 JavaScript 前后置脚本引擎，且**支持导出/导入单个 JSON 文件**，配一次即可长期一键使用！
+### 2.1 三大快捷入口与工作流
 
-### 2.1 工作原理
+1. **下拉通知栏快捷磁贴（`ClipTileService`）**：
+   - 在抖音/小红书等不支持系统分享的 App 中点击「复制链接」后，下拉通知栏点击 **「飞书剪藏」** 磁贴。
+   - 磁贴拉起透明半屏浮层 `QuickClipActivity`，在窗口获焦（`onWindowFocusChanged`）后安全读取剪贴板，后台跟随短链 302 重定向并清洗口令，识别为 `抖音`/`小红书` + `视频`/`长文`。
+   - 若开启「⚡ 极速秒存模式」，自动使用上次选中的内容分类直连写入飞书，弹出成功提示后自动退回原 App。
+2. **系统分享接收（`ACTION_SEND` `text/plain`）**：
+   - 在支持系统分享面板的 App（X App、Chrome、B站等）中点分享 → 选择 **「飞书剪藏」**，原地弹出半屏卡片确认分类或秒存。
+3. **主界面自动剪贴板检测 & 手动粘贴（`MainActivity`）**：
+   - 打开 App 自动扫描剪贴板新链接并弹出快捷收藏卡片；支持手粘口令、查看本机收藏历史、一键导入桌面端导出的配置 JSON（与插件 `ExtensionSettingsSchema` v1 100% 互通），以及一键无损补齐飞书字段与选项（`抖音` / `视频`）。
 
-1. 你在 Android 的 **X App / 微信 / 小红书 / 今日头条** 点击「分享」 -> 选择 **HTTP Shortcuts -> 收藏到飞书**。
-2. HTTP Shortcuts 弹出极简输入框（或直接静默跳过）接收系统分享文本，在本地依次执行：
-   - **前置处理**：正则抽出首个 `https?://...` URL 并规范化（去 `?s=...&t=...&utm_*`）；若为 `x.com` / `twitter.com`，直接发请求给 `https://api.fxtwitter.com/{user}/status/{id}` 拿到推文完整正文、长文、作者与高清原图/MP4 视频链接！
-   - **请求飞书鉴权**：直连 `POST https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal` 换取临时 Token。
-   - **查重与写入飞书多维表格**：按 `规范链接` 查重（命中则 `PUT` 更新，未命中则 `POST` 新增），并直接弹出 Android 系统通知：`✅ 已收藏到飞书`！
+### 2.2 核心模块对照
 
-### 2.2 一键导入模板结构 (`mobile-shortcuts/android-http-shortcuts.json`)
-
-开发阶段将在 `mobile-shortcuts/android-http-shortcuts.json` 中提供完整可导入的 HTTP Shortcuts 配置文件，包含 4 个集中管理的全局静态变量（导入后只需在 App 的「Variables」里填一次即可）：
-- `feishu_app_id`
-- `feishu_app_secret`
-- `feishu_app_token`
-- `feishu_table_id`
-
-以及 1 个开启了 `Accepts shared text`（接收系统分享文本）的快捷方式 **`收藏到飞书`**，核心直连脚本逻辑如下（可直接在 HTTP Shortcuts 的「Scripting」中使用）：
-
-```javascript
-// HTTP Shortcuts（Android）直连脚本核心逻辑参考
-// 变量 shared_text 由 Android 系统分享面板自动注入
-
-const rawShare = getVariable('shared_text') || '';
-const appId = getVariable('feishu_app_id');
-const appSecret = getVariable('feishu_app_secret');
-const appToken = getVariable('feishu_app_token');
-const tableId = getVariable('feishu_table_id');
-
-// 1. 从混合分享文案中提取首个 URL
-const urlMatch = rawShare.match(/https?:\/\/[^\s]+/i);
-if (!urlMatch) {
-  showToast('未在分享内容中检测到有效链接');
-  abort();
-}
-const rawUrl = urlMatch[0];
-
-// 2. URL 规范化（去除常见追踪参数，统一 x.com）
-function normalizeUrl(input) {
-  const clean = input.replace(/^http:\/\//i, 'https://')
-    .replace(/^https:\/\/(?:www\.|mobile\.)?(?:twitter|x)\.com/i, 'https://x.com')
-    .split('#')[0];
-  const [base, query] = clean.split('?');
-  if (!query) return base.replace(/\/+$/, '');
-  const drop = new Set(['s', 't', 'ref', 'fbclid', 'spm', 'from', 'xsec_token', 'xsec_source']);
-  const kept = query.split('&').filter((kv) => {
-    const k = (kv.split('=')[0] || '').toLowerCase();
-    return k && !k.startsWith('utm_') && !drop.has(k);
-  }).sort();
-  return kept.length ? `${base.replace(/\/+$/, '')}?${kept.join('&')}` : base.replace(/\/+$/, '');
-}
-
-const canonicalUrl = normalizeUrl(rawUrl);
-
-// 3. 默认元信息，若是 X.com 则直连 api.fxtwitter.com 解析正文与媒体
-let title = rawShare.replace(rawUrl, '').trim() || canonicalUrl;
-let platform = '网页';
-let clipType = '长文';
-let content = rawShare;
-let author = '';
-let mediaLines = [];
-let publishedAt = null;
-
-const xMatch = canonicalUrl.match(/^https:\/\/x\.com\/([^/]+)\/status\/(\d+)/i);
-if (xMatch) {
-  platform = 'X';
-  clipType = '推文';
-  try {
-    const fxRes = sendHttpRequest(`https://api.fxtwitter.com/${xMatch[1]}/status/${xMatch[2]}`, { method: 'GET' });
-    const fxData = JSON.parse(fxRes.body);
-    const t = fxData.tweet;
-    if (t) {
-      author = `${t.author?.name || ''} (@${t.author?.screen_name || xMatch[1]})`.trim();
-      const bodyText = t.article?.content?.blocks
-        ? t.article.content.blocks.map((b) => b.text).filter(Boolean).join('\n\n')
-        : (t.text || '');
-      const quoteText = t.quote
-        ? `\n\n> **引用 @${t.quote.author?.screen_name}**：\n> ${t.quote.text || ''}`
-        : '';
-      content = `${bodyText}${quoteText}`.trim();
-      title = t.article?.title || `${t.author?.name || xMatch[1]}: ${bodyText.slice(0, 45)}`;
-      if (t.article || content.length > 500) clipType = '长文';
-      if (t.created_timestamp) publishedAt = t.created_timestamp * 1000;
-      (t.media?.photos || []).forEach((p) => mediaLines.push(`[IMG] ${p.url}`));
-      (t.media?.videos || []).forEach((v) => mediaLines.push(`[VIDEO] ${v.url}`));
-    }
-  } catch (e) {
-    // 解析失败降级保留原始链接
-  }
-}
-
-// 4. 直连飞书换取 tenant_access_token
-const tokenRes = sendHttpRequest('https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json; charset=utf-8' },
-  body: JSON.stringify({ app_id: appId, app_secret: appSecret }),
-});
-const tokenJson = JSON.parse(tokenRes.body);
-if (tokenJson.code !== 0) {
-  showToast(`飞书鉴权失败: ${tokenJson.msg}`);
-  abort();
-}
-const bearer = `Bearer ${tokenJson.tenant_access_token}`;
-
-// 5. 按规范链接查重（存在则更新，不存在则新增）
-const searchRes = sendHttpRequest(
-  `https://open.feishu.cn/open-apis/bitable/v1/apps/${appToken}/tables/${tableId}/records/search`,
-  {
-    method: 'POST',
-    headers: { Authorization: bearer, 'Content-Type': 'application/json; charset=utf-8' },
-    body: JSON.stringify({
-      page_size: 1,
-      filter: {
-        conjunction: 'and',
-        conditions: [
-          { field_name: '规范链接', operator: 'is', value: [canonicalUrl] },
-          { field_name: '收藏类型', operator: 'isNot', value: ['划词剪藏'] },
-        ],
-      },
-    }),
-  }
-);
-const searchJson = JSON.parse(searchRes.body);
-const existingId = searchJson.data?.items?.[0]?.record_id;
-
-const fields = {
-  '标题': title.slice(0, 300),
-  '来源平台': platform,
-  '收藏类型': clipType,
-  '正文内容': content.slice(0, 48000),
-  '作者': author,
-  '原文链接': { text: '打开原文', link: rawUrl },
-  '规范链接': canonicalUrl,
-  '媒体链接': mediaLines.join('\n'),
-  '收藏时间': Date.now(),
-};
-if (publishedAt) fields['原文发布时间'] = publishedAt;
-
-// 6. 执行写入或更新
-const writeUrl = existingId
-  ? `https://open.feishu.cn/open-apis/bitable/v1/apps/${appToken}/tables/${tableId}/records/${existingId}`
-  : `https://open.feishu.cn/open-apis/bitable/v1/apps/${appToken}/tables/${tableId}/records`;
-
-const writeRes = sendHttpRequest(writeUrl, {
-  method: existingId ? 'PUT' : 'POST',
-  headers: { Authorization: bearer, 'Content-Type': 'application/json; charset=utf-8' },
-  body: JSON.stringify({ fields }),
-});
-const writeJson = JSON.parse(writeRes.body);
-if (writeJson.code === 0) {
-  showToast(existingId ? `✅ 已更新飞书记录：${title.slice(0, 20)}` : `✅ 已收藏到飞书：${title.slice(0, 20)}`);
-} else {
-  showToast(`❌ 写入失败 [${writeJson.code}] ${writeJson.msg}`);
-}
-```
+- `UrlNormalizer.kt` & `ShareTextParser.kt` & `LinkResolver.kt`：与 `@clipper/shared` 对齐的短链还原、抖音 `video/note/modal_id` 与小红书 `explore` 规范化、反爬降级逻辑。
+- `FeishuBitableClient.kt`：与桌面端一致的 Token 缓存、按 `规范链接` 精准查重更新，以及向已有旧表无损追加 `抖音` / `视频` 单选枚举的能力。
+- `SettingsRepository.kt`：提供 `SettingsCodec.importJson()` / `exportJson()`，实现桌面 Chrome/Edge、手机油猴与 Android App 三端配置一键同步。
 
 ---
 

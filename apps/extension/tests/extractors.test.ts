@@ -179,4 +179,31 @@ describe('ExtractorRegistry 通用网页与划词提取', () => {
     expect(clip.title).toBe('[摘录] 架构手册');
     expect(clip.excerpt).toBe('这是一段需要重点摘录的核心句子。');
   });
+
+  it('抖音网页版专项提取器识别 modal_id 与 /video/ 为抖音视频地址源', async () => {
+    const url = 'https://www.douyin.com/discover?modal_id=7456123456789012345';
+    const doc = createDom(
+      `<!doctype html><html><head>
+        <title>超级提示词工作流拆解 - 抖音</title>
+        <meta property="og:image" content="https://p3-sign.douyinpic.com/thumb.jpg" />
+      </head><body>
+        <div data-e2e="video-author-name">AI创作者</div>
+        <div data-e2e="video-desc">一套可复用的爆款视频脚本生成思路</div>
+      </body></html>`,
+      url
+    );
+
+    const clip = await defaultExtractorRegistry.extract({ document: doc, url });
+    expect(clip.platform).toBe('抖音');
+    expect(clip.clipType).toBe('视频');
+    expect(clip.url).toBe('https://www.douyin.com/video/7456123456789012345');
+    expect(clip.canonicalUrl).toBe('https://www.douyin.com/video/7456123456789012345');
+    expect(clip.author).toBe('AI创作者');
+    expect(clip.mediaUrls).toEqual(
+      expect.arrayContaining([
+        { type: 'image', url: 'https://p3-sign.douyinpic.com/thumb.jpg', alt: '抖音封面' },
+        { type: 'video', url: 'https://www.douyin.com/video/7456123456789012345', alt: '抖音视频源' },
+      ])
+    );
+  });
 });

@@ -100,6 +100,7 @@ export interface EnsureFieldsReport {
   renamedPrimary: boolean;
   created: string[];
   skipped: string[];
+  updatedOptions: Array<{ fieldName: string; added: string[] }>;
   typeMismatches: Array<{ fieldName: string; actualType: number; expectedType: number }>;
 }
 
@@ -286,7 +287,7 @@ export class FeishuBitableClient {
   }
 
   /**
-   * 幂等初始化/补齐 14 个标准字段（供一键建表脚本调用）
+   * 幂等初始化/补齐 15 个标准字段（并无损向已有单选/多选字段追加缺失的预置选项）
    */
   async ensureRequiredFields(): Promise<EnsureFieldsReport> {
     const fields = await this.listFields();
@@ -296,6 +297,7 @@ export class FeishuBitableClient {
       renamedPrimary: false,
       created: [],
       skipped: [],
+      updatedOptions: [],
       typeMismatches: [],
     };
 
@@ -321,7 +323,7 @@ export class FeishuBitableClient {
       report.renamedPrimary = true;
     }
 
-    // 逐个校验并补建缺失字段
+    // 逐个校验并补建缺失字段或无损补齐单选/多选新选项（如「抖音」「视频」）
     for (const spec of FEISHU_REQUIRED_FIELDS) {
       const current = existing.get(spec.field_name);
       if (current) {
@@ -332,6 +334,10 @@ export class FeishuBitableClient {
             expectedType: spec.type,
           });
         } else {
+          const added = await this.appendMissingSelectOptions(current, spec);
+          if (added.length > 0) {
+            report.updatedOptions.push({ fieldName: spec.field_name, added });
+          }
           report.skipped.push(spec.field_name);
         }
         continue;
@@ -342,6 +348,41 @@ export class FeishuBitableClient {
     }
 
     return report;
+  }
+
+  /** 为已存在的单选/多选字段无损追加尚未包含的预置选项（保留原选项 ID 与自定义选项） */
+  private async appendMissingSelectOptions(
+    current: FeishuFieldMeta,
+    spec: FeishuFieldSpec
+  ): Promise<string[]> {
+    if (spec.type !== 3 && spec.type !== 4) return [];
+    const desiredRaw = spec.property?.options;
+    if (!Array.isArray(desiredRaw) || desiredRaw.length === 0) return [];
+
+    const existingOptions = current.property?.options ?? [];
+    const existingNames = new Set(existingOptions.map((o) => o.name));
+    const missingNames = desiredRaw
+      .map((item) => (typeof item === 'object' && item !== null ? (item as { name?: unknown }).name : undefined))
+      .filter((name): name is string => typeof name === 'string' && name.length > 0 && !existingNames.has(name));
+
+    if (missingNames.length === 0) return [];
+
+    await this.request(
+      `/open-apis/bitable/v1/apps/${this.config.appToken}/tables/${this.config.tableId}/fields/${current.field_id}`,
+      {
+        method: 'PUT',
+        body: {
+          field_name: current.field_name,
+          type: current.type,
+          property: {
+            ...(current.property ?? {}),
+            options: [...existingOptions, ...missingNames.map((name) => ({ name }))],
+          },
+        },
+      }
+    );
+
+    return missingNames;
   }
 
   /** 创建单个字段 */

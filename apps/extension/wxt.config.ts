@@ -26,6 +26,12 @@ export default defineConfig({
         'https://api.fxtwitter.com/*',
         'https://api.vxtwitter.com/*',
         'https://cdn.syndication.twimg.com/*',
+        'https://v.douyin.com/*',
+        'https://www.douyin.com/*',
+        'https://www.iesdouyin.com/*',
+        'https://xhslink.com/*',
+        'http://xhslink.com/*',
+        'https://www.xiaohongshu.com/*',
       ],
       optional_host_permissions: ['https://*/*'],
       commands: {

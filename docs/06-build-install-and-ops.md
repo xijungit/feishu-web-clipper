@@ -78,9 +78,12 @@ pnpm --filter extension zip:firefox
 2. 在手机浏览器插件设置页点击 **「导入配置 JSON」**，粘贴并确认即可立刻完成全部配置（含飞书 4 项凭证与偏好开关）。
 3. **安全提醒**：导入成功后，请立即删除传输记录中的临时配置文本，切勿将其保存在公开云盘或 Git 仓库。
 
-### 3.5 手机原生 App 分享工具安装
+### 3.5 手机原生 App 收藏通道安装
 
-- **Android**：在 F-Droid / Google Play / GitHub 安装开源免费的 **HTTP Shortcuts** -> 导入 `mobile-shortcuts/android-http-shortcuts.json` -> 在 App 的 `Variables` 中填入 4 个飞书变量 -> 在 X App / 微信中点系统分享即可使用。
+- **Android（自研原生 App `apps/android`）**：
+  - **零本地依赖云端获取**：代码推送后 GitHub Actions 工作流（`.github/workflows/build-android-apk.yml`）会自动运行 Kotlin 单元测试并编译产出 `feishu-clipper-android.apk`，在仓库 **Actions → Build Android APK** 产物或 **Releases** 页面直接下载安装；在 App「设置」页可直接粘贴桌面插件导出的 JSON 一键配置。
+  - **本地编译（如已安装 JDK 17 + Android SDK）**：进入 `apps/android` 运行 `gradle testDebugUnitTest assembleDebug` 即可在本地产出测试报告与 APK。
+  - **可选永久固定签名**：在仓库 Secrets 添加 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD` 后，工作流会自动编译签名一致的 Release APK，后续升级可直接覆盖安装（生成命令参考：`keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias clipper`）。
 - **iOS**：无需安装任何第三方 App，按 [文档 05 第 3 节](./05-client-ui-and-mobile-guide.md#3-手机原生-app-分享通道-bios-快捷指令零服务器直连) 在系统自带「快捷指令」App 中编排 5 步动作即可。
 
 ---

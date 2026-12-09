@@ -29,6 +29,7 @@ const PLATFORM_BADGE_STYLE: Record<Platform, string> = {
   公众号: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
   GitHub: 'bg-zinc-800 text-white',
   小红书: 'bg-rose-50 text-rose-700 border border-rose-200',
+  抖音: 'bg-zinc-900 text-white',
   其他: 'bg-slate-100 text-slate-700',
 };
 
@@ -43,6 +44,9 @@ export function PopupApp() {
   const [extracting, setExtracting] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [refiningAi, setRefiningAi] = useState<boolean>(false);
+  const [inputMode, setInputMode] = useState<'page' | 'paste'>('page');
+  const [pasteInput, setPasteInput] = useState<string>('');
+  const [resolvingPaste, setResolvingPaste] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [aiTip, setAiTip] = useState<string>('');
   const [saveResult, setSaveResult] = useState<SaveClipResult | null>(null);
@@ -104,7 +108,8 @@ export function PopupApp() {
       setActiveTabId(activeTab?.id);
 
       if (!activeTab?.id || !/^https?:\/\//i.test(tabUrl)) {
-        setErrorMsg('当前标签页不是可抓取的网页（仅支持 http/https 页面）');
+        // 非 http 页面（如新标签页）自动切换至「粘贴口令/链接」模式，可直接收藏抖音/小红书链接
+        setInputMode('paste');
         setExtracting(false);
         return;
       }
@@ -337,6 +342,36 @@ export function PopupApp() {
     }
   };
 
+  /** 解析手动粘贴的抖音/小红书口令或任意网页/视频链接 */
+  const handleResolvePaste = async () => {
+    const raw = pasteInput.trim();
+    if (!raw || resolvingPaste) {
+      setErrorMsg('请先粘贴包含链接或分享口令的文本');
+      return;
+    }
+
+    setResolvingPaste(true);
+    setErrorMsg('');
+    setSaveResult(null);
+    setAiTip('');
+    try {
+      const resp = await sendRuntimeMessage({
+        type: 'RESOLVE_SHARE_LINK',
+        payload: { rawText: raw },
+      });
+      if (!resp.ok) {
+        setErrorMsg(resp.error.message);
+        return;
+      }
+      applyClipToForm(resp.data);
+      setAiTip(
+        `已识别为【${resp.data.platform || '网页'} · ${resp.data.clipType || '长文'}】，确认分类后点击保存即可`
+      );
+    } finally {
+      setResolvingPaste(false);
+    }
+  };
+
   // 支持 Ctrl/Cmd + Enter 快捷提交
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -399,9 +434,27 @@ export function PopupApp() {
         <div class="flex items-center gap-1 shrink-0">
           <button
             type="button"
+            title="切换粘贴口令/链接收藏模式"
+            onClick={() => {
+              setInputMode((m) => (m === 'page' ? 'paste' : 'page'));
+              setErrorMsg('');
+            }}
+            class={`px-2 py-1 text-[11px] font-medium rounded-lg border transition-colors cursor-pointer ${
+              inputMode === 'paste'
+                ? 'bg-indigo-600 text-white border-indigo-600'
+                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700'
+            }`}
+          >
+            {inputMode === 'paste' ? '← 返回网页' : '📋 粘贴口令'}
+          </button>
+          <button
+            type="button"
             title="重新抓取当前页面"
             disabled={extracting}
-            onClick={() => void runExtraction(false)}
+            onClick={() => {
+              setInputMode('page');
+              void runExtraction(false);
+            }}
             class="w-8 h-8 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40"
           >
             ↻
@@ -467,6 +520,30 @@ export function PopupApp() {
 
       {/* 主表单区 */}
       <main class="p-3.5 space-y-3 flex-1">
+        {/* 粘贴口令/视频链接快速识别面板 */}
+        {inputMode === 'paste' && (
+          <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2">
+            <div class="text-xs font-semibold text-indigo-900">
+              📋 粘贴抖音 / 小红书口令或任意视频 / 网页链接
+            </div>
+            <textarea
+              rows={3}
+              value={pasteInput}
+              onInput={(e) => setPasteInput((e.target as HTMLTextAreaElement).value)}
+              placeholder="在此粘贴分享文案或短链（如 https://v.douyin.com/... 或 http://xhslink.com/...），会自动还原规范视频地址源"
+              class="w-full p-2 text-xs bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 resize-none"
+            />
+            <button
+              type="button"
+              disabled={resolvingPaste || !pasteInput.trim()}
+              onClick={() => void handleResolvePaste()}
+              class="w-full py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer disabled:opacity-50"
+            >
+              {resolvingPaste ? '正在清洗口令与还原短链…' : '🔍 立即解析并填入下方卡片'}
+            </button>
+          </div>
+        )}
+
         {extracting ? (
           <div class="py-10 text-center text-sm text-slate-500">正在提取页面内容...</div>
         ) : (

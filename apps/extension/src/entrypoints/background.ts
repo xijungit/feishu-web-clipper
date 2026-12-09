@@ -9,6 +9,7 @@ import {
   extractConciseTitle,
   normalizeUrl,
   parseXStatusUrl,
+  resolveShareInput,
   resolveXPost,
   type ActionResponse,
   type ClipInput,
@@ -752,6 +753,14 @@ export default defineBackground(() => {
           try {
             const resolved = await resolveXPost(message.payload.url);
             return { ok: true, data: resolved?.payload ?? null };
+          } catch (err) {
+            return toErrorResponse(err);
+          }
+        }
+        case 'RESOLVE_SHARE_LINK': {
+          try {
+            const resolved = await resolveShareInput(message.payload.rawText);
+            return { ok: true, data: resolved.clip };
           } catch (err) {
             return toErrorResponse(err);
           }

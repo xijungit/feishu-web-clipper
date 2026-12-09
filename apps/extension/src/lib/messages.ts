@@ -87,6 +87,14 @@ export interface AiRefineMessage {
   };
 }
 
+/** 由 Popup 请求 Background 解析并还原分享口令/短链（抖音、小红书、B站等） */
+export interface ResolveShareLinkMessage {
+  type: 'RESOLVE_SHARE_LINK';
+  payload: {
+    rawText: string;
+  };
+}
+
 export type RuntimeMessage =
   | ExtractPageMessage
   | SaveClipMessage
@@ -96,7 +104,8 @@ export type RuntimeMessage =
   | SyncFieldsMessage
   | ShowToastMessage
   | ResolveXPostMessage
-  | AiRefineMessage;
+  | AiRefineMessage
+  | ResolveShareLinkMessage;
 
 export interface TagsResult {
   tags: string[];
@@ -119,6 +128,7 @@ export type RuntimeResponseMap = {
   SHOW_TOAST: ActionResponse<{ shown: true }>;
   RESOLVE_X_POST: ActionResponse<ClipInput | null>;
   AI_REFINE: ActionResponse<EnrichResult>;
+  RESOLVE_SHARE_LINK: ActionResponse<ClipInput>;
 };
 
 /**

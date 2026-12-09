@@ -7,14 +7,15 @@
 - **彻底零服务器、免部署运维**
   - 无需 Cloudflare、无需自购 VPS、无需配置域名或反向代理。
   - 浏览器插件的 Manifest V3 Background Service Worker 原生免受浏览器跨域（CORS）限制，直接携带本地配置请求 `open.feishu.cn`；手机原生 App 分享通过本地无 CORS 限制的快捷工具直连飞书。
-- **跨端全覆盖（桌面 + 手机双通道）**
-  - **桌面浏览器**：Chrome / Edge / Brave / Arc 原生 Manifest V3 插件。
-  - **手机浏览器通道**：同一套插件直接运行于支持扩展的 Android 浏览器（Firefox Android / Edge Canary / Kiwi / Mises）。
-  - **手机原生 App 分享通道**：
-    - **Android**：开源免费 **HTTP Shortcuts** 一键导入 JSON 规则，直接出现在 X / 微信 / 小红书系统分享菜单，后台直连解析并写入飞书。
+- **跨端全覆盖（桌面 + 手机双通道 + 自研 Android App）**
+  - **桌面浏览器**：Chrome / Edge / Brave / Arc 原生 Manifest V3 插件（支持网页提取与「粘贴口令/链接」直收视频源）。
+  - **手机浏览器通道**：Tampermonkey 油猴脚本（iOS Safari + Android Edge / Firefox / Kiwi），同样支持贴边浮球与粘贴抖音/小红书口令。
+  - **手机原生 App 通道**：
+    - **Android 自研原生 App（`apps/android`）**：开源纯原生 Kotlin App（`feishu-clipper-android.apk`），直接兼容桌面插件 JSON 一键导入，集成 **系统分享 + 下拉通知栏磁贴 + 打开即读剪贴板** 三入口，2 秒收小红书/抖音/B站视频地址源（支持「极速秒存」模式）。
     - **iOS**：系统自带 **「快捷指令（Shortcuts）」** 直连编排，无需跳出当前 App，点分享即静默入库并弹顶部通知。
-- **深度内容解析**
+- **深度内容解析与视频二创源收藏**
   - **X.com 深度专项适配**：覆盖普通推文、长推文（Note Tweet）、X Article 专栏长文、引用推文（Quote Tweet）、主作者串推（Self-Thread），以及高清图片/视频原始 URL。
+  - **抖音 / 小红书 / 视频地址源支持**：自动清洗口令噪音、跟随 302 重定向还原稳定规范链接（如 `douyin.com/video/{id}`、`xiaohongshu.com/explore/{id}`），标注为 `收藏类型 = 视频`，供后期统一解析二创。
   - **通用网页正文提取**：基于 `@mozilla/readability` 提取干净正文与元信息。
   - **划词选区剪藏**：选中网页任意段落/金句，通过悬浮按钮或右键菜单一键静默保存。
 - **智能去重与可扩展性**
@@ -60,32 +61,36 @@ feishu-web-clipper/
 │       ├── package.json
 │       └── src/
 │           ├── schema.ts              # Zod 数据契约与本地配置 Schema
-│           ├── url.ts                 # URL 规范化（去 utm/s/t，统一 x.com）
-│           ├── platform.ts            # 来源平台自动识别器
-│           ├── feishu-client.ts       # 飞书多维表格直连客户端（鉴权/查重/读写/标签）
+│           ├── url.ts                 # URL 规范化（含抖音/小红书/X ID 解析）
+│           ├── share-text.ts          # 分享口令清洗与短链 302 还原引擎
+│           ├── platform.ts            # 来源平台与默认收藏类型自动识别器
+│           ├── feishu-client.ts       # 飞书多维表格直连客户端（鉴权/查重/无损补列补选项）
 │           ├── x-resolver.ts          # X.com 公开接口三级降级解析器（fxtwitter 等）
 │           └── index.ts
 ├── apps/
-│   └── extension/                     # 浏览器插件（WXT + Manifest V3 + Preact + Tailwind）
-│       ├── wxt.config.ts              # 同时构建 chrome-mv3 与 firefox-mv3
-│       └── src/
-│           ├── entrypoints/
-│           │   ├── background.ts      # 飞书直连入库、Token 本地缓存、右键菜单、Badge
-│           │   ├── content.ts         # DOM 抓取监听、Shadow DOM 划词浮标、Toast 通知
-│           │   ├── popup/             # 轻量预览编辑卡片（标题/标签/备注/直达链接）
-│           │   └── options/           # 设置页（飞书4项配置、测试连接、JSON导入导出、AI预留）
-│           ├── extractors/
-│           │   ├── registry.ts        # 适配器注册中心
-│           │   ├── x-extractor.ts     # X.com 深度专项 DOM 提取器
-│           │   ├── readability.ts     # 通用网页 Readability 提取器
-│           │   └── selection.ts       # 划词选区提取器
-│           └── lib/
-│               ├── storage.ts         # chrome.storage.local 封装（配置/Token/标签缓存）
-│               └── ai-enricher.ts     # 可选 OpenAI 兼容 API 摘要钩子（默认关闭）
-├── mobile-shortcuts/                  # 手机原生 App 系统分享直连配置模板
-│   └── android-http-shortcuts.json    # Android HTTP Shortcuts 一键导入模板
+│   ├── extension/                     # 浏览器插件（WXT + Manifest V3 + Preact + Tailwind）
+│   │   ├── wxt.config.ts              # 同时构建 chrome-mv3 与 firefox-mv3
+│   │   └── src/
+│   │       ├── entrypoints/
+│   │       │   ├── background.ts      # 飞书直连入库、短链解析、右键菜单、Badge
+│   │       │   ├── content.ts         # DOM 抓取监听、Shadow DOM 划词浮标、Toast 通知
+│   │       │   ├── popup/             # 轻量预览编辑卡片 + 粘贴口令模式
+│   │       │   └── options/           # 设置页（飞书4项配置、一键补列、JSON同步、AI预留）
+│   │       ├── extractors/
+│   │       │   ├── registry.ts        # 适配器注册中心
+│   │       │   ├── x-extractor.ts     # X.com 深度专项 DOM 提取器
+│   │       │   ├── douyin-extractor.ts # 抖音网页版提取器
+│   │       │   ├── readability.ts     # 通用网页 Readability 提取器
+│   │       │   └── selection.ts       # 划词选区提取器
+│   │       └── lib/
+│   │           ├── storage.ts         # chrome.storage.local 封装（配置/Token/标签缓存）
+│   │           └── ai-enricher.ts     # 可选 OpenAI 兼容 API 摘要钩子（默认关闭）
+│   ├── userscript/                    # 手机/桌面通用油猴脚本（支持粘贴口令与贴边浮球）
+│   └── android/                       # 自研原生 Android App（Kotlin + Compose + 通知栏磁贴）
+├── .github/workflows/
+│   └── build-android-apk.yml          # 云端自动化单测与 APK 打包发布工作流
 └── scripts/
-    └── init-feishu-table.ts           # 飞书多维表格 14 字段一键初始化/校验脚本
+    └── init-feishu-table.ts           # 飞书多维表格 15 字段一键初始化/校验脚本
 ```
 
 ---
@@ -93,6 +98,6 @@ feishu-web-clipper/
 ## 快速实施路径
 
 1. **飞书准备**：按 [文档 02](./docs/02-feishu-bitable-design.md) 完成应用权限发布与目标多维表格「添加文档应用」授权（若此前泄露过 `App Secret` 建议顺手重置）。
-2. **初始化表格**：在本地运行 `scripts/init-feishu-table.ts`，一键自动创建/校验 14 个标准字段。
-3. **开发与加载插件**：按 [文档 07](./docs/07-development-roadmap.md) 构建 `apps/extension`，直接加载到桌面 Chrome/Edge 及手机 Firefox/Kiwi，在设置页填入飞书配置即可使用。
-4. **配置手机原生 App 分享**：按 [文档 05](./docs/05-client-ui-and-mobile-guide.md) 在 Android 导入 HTTP Shortcuts 模板或在 iPhone 编排 4 步快捷指令，实现 X App / 微信 / 小红书系统分享直连入库。
+2. **初始化或升级表格**：在插件设置页点击「⚡ 一键补齐缺失字段到飞书」（或在本地运行 `scripts/init-feishu-table.ts`），自动校验 15 个标准字段并无损追加「抖音」「视频」选项。
+3. **开发与加载插件**：构建 `apps/extension` 加载到桌面 Chrome/Edge 及手机支持扩展的浏览器，填入飞书配置即可使用。
+4. **安装手机端（任选或组合）**：下载 GitHub Actions 自动编译的 `feishu-clipper-android.apk` 并一键导入电脑端导出的配置 JSON（启用系统分享 + 下拉通知栏磁贴），或安装 `feishu-web-clipper.user.js` 油猴脚本；iPhone 用户参考 [文档 05](./docs/05-client-ui-and-mobile-guide.md) 编排 5 步快捷指令。

@@ -125,6 +125,92 @@ describe('FeishuBitableClient', () => {
     expect(createdNames).toContain('媒体链接');
   });
 
+  it('ensureRequiredFields 能为已有旧表的「来源平台」「收藏类型」无损追加「抖音」「视频」新选项', async () => {
+    const updatedPayloads: Array<{ url: string; body: Record<string, unknown> }> = [];
+
+    const mockFetch = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+
+      if (url.includes('/tenant_access_token/internal')) {
+        return jsonResponse({ code: 0, msg: 'ok', tenant_access_token: 'tok_1', expire: 7200 });
+      }
+      if (url.includes('/fields?') && method === 'GET') {
+        return jsonResponse({
+          code: 0,
+          msg: 'ok',
+          data: {
+            items: FEISHU_REQUIRED_FIELDS.map((spec, idx) => {
+              if (spec.field_name === FEISHU_FIELD_NAMES.PLATFORM) {
+                return {
+                  field_id: `fld_${idx}`,
+                  field_name: spec.field_name,
+                  type: spec.type,
+                  property: {
+                    options: [
+                      { id: 'opt_1', name: 'X', color: 1 },
+                      { id: 'opt_2', name: '小红书', color: 2 },
+                      { id: 'opt_custom', name: '我的自定义平台', color: 3 },
+                    ],
+                  },
+                };
+              }
+              if (spec.field_name === FEISHU_FIELD_NAMES.CLIP_TYPE) {
+                return {
+                  field_id: `fld_${idx}`,
+                  field_name: spec.field_name,
+                  type: spec.type,
+                  property: {
+                    options: [{ id: 'opt_t1', name: '长文', color: 1 }],
+                  },
+                };
+              }
+              return {
+                field_id: `fld_${idx}`,
+                field_name: spec.field_name,
+                type: spec.type,
+                property: spec.property,
+              };
+            }),
+          },
+        });
+      }
+      if (url.includes('/fields/fld_') && method === 'PUT') {
+        updatedPayloads.push({ url, body: JSON.parse(String(init?.body)) });
+        return jsonResponse({ code: 0, msg: 'ok', data: {} });
+      }
+      throw new Error(`未预期请求: ${method} ${url}`);
+    });
+
+    const client = new FeishuBitableClient(MOCK_CONFIG, { fetchImpl: mockFetch });
+    const report = await client.ensureRequiredFields();
+
+    expect(report.created).toEqual([]);
+    expect(report.updatedOptions).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          fieldName: '来源平台',
+          added: expect.arrayContaining(['抖音']),
+        }),
+        expect.objectContaining({
+          fieldName: '收藏类型',
+          added: expect.arrayContaining(['视频']),
+        }),
+      ])
+    );
+
+    // 验证原有自定义选项与 option id/color 被完整保留
+    const platformUpdate = updatedPayloads.find((p) => p.url.endsWith('/fields/fld_1'))!;
+    const options = (platformUpdate.body.property as { options: Array<{ id?: string; name: string }> })
+      .options;
+    expect(options).toEqual(
+      expect.arrayContaining([
+        { id: 'opt_custom', name: '我的自定义平台', color: 3 },
+        { name: '抖音' },
+      ])
+    );
+  });
+
   it('saveClip 支持整篇新增、查重更新并合并标签、以及划词追加不覆盖', async () => {
     const records: Array<{ record_id: string; fields: Record<string, unknown> }> = [];
     let seq = 1;

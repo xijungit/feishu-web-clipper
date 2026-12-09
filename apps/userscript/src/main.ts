@@ -14,6 +14,9 @@ function bootstrap(): void {
     GM_registerMenuCommand('🔖 收藏当前页面到飞书（选分类面板）', () => {
       void app.openClipDrawer();
     });
+    GM_registerMenuCommand('📋 粘贴口令/链接收藏（抖音/小红书）', () => {
+      void app.openPasteShareDrawer();
+    });
     GM_registerMenuCommand('⚡ 极速收藏（用上次/默认分类）', () => {
       void app.quickClipWithoutDrawer();
     });
