@@ -4,11 +4,11 @@
   "title": "Feishu Web Clipper",
   "categories": [
     {
-      "id": "feishu-clipper-cat-01",
+      "id": "9ee4c037-aa01-43dd-a900-c9df9b28c5f2",
       "name": "飞书收藏",
       "shortcuts": [
         {
-          "id": "feishu-clipper-sc-01",
+          "id": "91d2a3c4-efe6-47cb-b802-5e59a027d7f8",
           "type": "scripting",
           "name": "收藏到飞书",
           "description": "接收 Android 系统分享的 X.com 推文或网页链接，提炼精简标题并直连写入飞书多维表格（支持内容分类与智能去重）",
@@ -27,7 +27,7 @@
   ],
   "variables": [
     {
-      "id": "var-feishu-app-id",
+      "id": "fc24323d-603c-476c-867f-d1c68cf4e95e",
       "key": "feishu_app_id",
       "type": "constant",
       "value": "",
@@ -35,7 +35,7 @@
       "flags": 0
     },
     {
-      "id": "var-feishu-app-secret",
+      "id": "80b8ea54-ac15-4f9a-b069-8d7be4d56987",
       "key": "feishu_app_secret",
       "type": "constant",
       "value": "",
@@ -43,7 +43,7 @@
       "flags": 0
     },
     {
-      "id": "var-feishu-app-token",
+      "id": "12afefec-42f8-41e9-85cc-6b6feb367d33",
       "key": "feishu_app_token",
       "type": "constant",
       "value": "",
@@ -51,7 +51,7 @@
       "flags": 0
     },
     {
-      "id": "var-feishu-table-id",
+      "id": "38728310-2bf6-4239-a353-6344e93a1f81",
       "key": "feishu_table_id",
       "type": "constant",
       "value": "",
@@ -59,7 +59,7 @@
       "flags": 0
     },
     {
-      "id": "var-feishu-default-category",
+      "id": "e35185af-a4f5-44aa-8067-4dfffffeca4e",
       "key": "feishu_default_category",
       "type": "constant",
       "value": "",
@@ -67,7 +67,7 @@
       "flags": 0
     },
     {
-      "id": "var-shared-text",
+      "id": "846184e8-d1ea-4f80-bbc5-29cff427c399",
       "key": "shared_text",
       "type": "constant",
       "value": "",
